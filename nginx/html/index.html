@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <title>동영상 강의 시스템</title>
+</head>
+<body>
+  <h1>동영상 강의 시스템</h1>
+  <p>Nginx 컨테이너가 동작 중입니다. (React 빌드 결과물로 교체 예정)</p>
+  <p>API 상태: <span id="health">확인 중...</span></p>
+  <script>
+    fetch('/api/health')
+      .then((r) => r.json())
+      .then((d) => (document.getElementById('health').textContent = JSON.stringify(d)))
+      .catch(() => (document.getElementById('health').textContent = 'backend 연결 실패'));
+  </script>
+</body>
+</html>

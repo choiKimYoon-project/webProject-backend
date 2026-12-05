@@ -1,0 +1,100 @@
+# 동영상 강의 시스템 - Docker Compose
+#
+#   [브라우저] → nginx(:80) ─┬─ /api/*   → backend(Express :4000) → mongo(:27017)
+#                            ├─ /media/* → media 볼륨 (동영상 HLS·자료·이미지)
+#                            └─ /*       → React 정적 파일
+#
+#   서비스 하나 = 독립 컨테이너 하나. 같은 네트워크(video-lecture-backend)에서
+#   서비스 이름(mongo, backend)으로 서로 통신한다.
+#
+# 실행:   docker compose up -d --build
+# 초기화: docker compose down -v   (볼륨까지 삭제 → DB·업로드 파일 모두 삭제)
+
+# 폴더명이 한글이면 프로젝트명이 비어 오류가 나므로 고정
+name: video-lecture
+
+services:
+  # ------------------------------------------------------------------
+  # DB
+  # ------------------------------------------------------------------
+  mongo:
+    build: ./mongo
+    image: video-lecture-mongo:latest
+    container_name: video-lecture-mongo
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_ROOT_USER:-root}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:-rootpass}
+      MONGO_INITDB_DATABASE: ${MONGO_DB:-video_lecture}
+      # init 스크립트에서 앱 전용 계정 생성에 사용
+      MONGO_APP_USER: ${MONGO_APP_USER:-app}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:-apppass}
+      TZ: Asia/Seoul
+    ports:
+      - "${MONGO_PORT:-27017}:27017"   # Compass 등 PC에서 직접 접속용
+    volumes:
+      - mongo-data:/data/db
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # ------------------------------------------------------------------
+  # 웹 애플리케이션 서버 (Express)
+  # ------------------------------------------------------------------
+  backend:
+    build: ./backend
+    image: video-lecture-backend:latest
+    container_name: video-lecture-backend
+    restart: unless-stopped
+    environment:
+      PORT: 4000
+      MONGO_URI: mongodb://${MONGO_APP_USER:-app}:${MONGO_APP_PASSWORD:-apppass}@mongo:27017/${MONGO_DB:-video_lecture}
+      SESSION_SECRET: ${SESSION_SECRET:-dev-session-secret}
+      STORAGE_DIR: /app/storage
+      TZ: Asia/Seoul
+    expose:
+      - "4000"          # 외부 공개 X, Nginx 를 통해서만 접근
+    volumes:
+      - media:/app/storage
+    depends_on:
+      mongo:
+        condition: service_healthy
+    networks:
+      - backend
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:4000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ------------------------------------------------------------------
+  # Nginx (리버스 프록시 + 동영상/파일 서빙 + 프론트 정적 파일)
+  # ------------------------------------------------------------------
+  nginx:
+    build: ./nginx
+    image: video-lecture-nginx:latest
+    container_name: video-lecture-nginx
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+    volumes:
+      - media:/usr/share/nginx/media:ro   # backend 가 저장한 파일을 읽기 전용으로 서빙
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks:
+      - backend
+
+volumes:
+  mongo-data:   # DB 데이터
+  media:        # 업로드 파일 (backend 쓰기 / nginx 읽기)
+
+networks:
+  backend:
+    name: video-lecture-backend
