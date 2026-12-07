@@ -2,7 +2,7 @@
 //  [윤나경] Q&A (수강자 질문 / 관리자 답변)
 //
 //  GET  /api/videos/:videoId/questions             동영상의 질문 목록 (최신순)
-//  POST /api/videos/:videoId/questions             질문 등록 (로그인)
+//  POST /api/videos/:videoId/questions             질문 등록 (로그인한 수강자만, 관리자는 403)
 //  GET  /api/admin/lectures/:lectureId/qna         관리자: 챕터 → 동영상별 질문 수
 //  PUT  /api/admin/questions/:questionId/reply     관리자: 답변 등록/수정 (질문당 1개)
 //
@@ -76,6 +76,9 @@ router.post(
   '/videos/:videoId/questions',
   requireLogin,
   ah(async (req, res) => {
+    if (req.session.user.role === 'ADMIN') {
+      throw new HttpError(403, '관리자는 질문을 등록할 수 없어요. 질문에 답변을 작성해 주세요.');
+    }
     const videoId = idParam(req.params.videoId, '동영상');
     const title = text(req.body?.title, '질문 제목', TITLE_MAX);
     const content = text(req.body?.content, '질문 내용', CONTENT_MAX);

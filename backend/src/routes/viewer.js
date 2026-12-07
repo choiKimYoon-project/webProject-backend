@@ -8,7 +8,7 @@
 //  규칙 (교수님 답변 / 11.26 회의)
 //   - 이어보기는 "해당 강의에서 가장 최근에 본 동영상" 하나에만 적용한다.
 //   - 동영상을 열어 본 기록이 있으면 그 동영상은 시청 완료로 본다. (진도율에 반영)
-//   - 강의보기는 비로그인도 가능(권한 검사 X). 진도·이어보기는 로그인 사용자만 저장된다.
+//   - 강의보기는 비로그인도 가능(권한 검사 X). 진도·이어보기는 로그인한 수강자만 저장된다. (관리자는 저장 안 함)
 // =====================================================================
 const express = require('express');
 const { col, idParam, HttpError, ah } = require('../lib/db');
@@ -137,6 +137,8 @@ router.get(
 // ---------------------------------------------------------------------
 const saveProgress = ah(async (req, res) => {
   const videoId = idParam(req.params.videoId, '동영상');
+  // 관리자는 미리보기만 함 → 진도·수강 기록을 남기지 않음 (수강생 수가 늘지 않도록)
+  if (req.session.user.role === 'ADMIN') return res.json({ ok: true, skipped: true });
   const userId = currentUserId(req);
   const video = await col('videos').findOne({ _id: videoId }, { projection: { lectureId: 1, durationSec: 1 } });
   if (!video) throw new HttpError(404, '동영상을 찾을 수 없습니다.');
