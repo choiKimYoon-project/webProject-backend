@@ -93,6 +93,8 @@ app.use("/api", require("./routes/lectures"));
 app.use("/api", require("./routes/adminCurriculum"));
 // [김성주] 강의 생성 및 정보 수정
 app.use("/api", require("./routes/adminLectureForm"));
+// [김성주] 수강평 및 점수
+app.use("/api", require("./routes/reviews"));
 
 // ---------- 없는 API ----------
 app.use("/api", (req, res) =>
