@@ -89,6 +89,8 @@ app.use("/api", require("./routes/documents"));
 app.use("/api", require("./routes/popups"));
 // ---------- [김성주] 강의 상세 ----------
 app.use("/api", require("./routes/lectures"));
+// [김성주] 관리자 강의 상세 및 챕터 관리
+app.use("/api", require("./routes/adminCurriculum"));
 
 // ---------- 없는 API ----------
 app.use("/api", (req, res) =>
