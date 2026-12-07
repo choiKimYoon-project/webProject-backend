@@ -88,6 +88,15 @@ router.get(
     const page = Math.min(Number(rawPage), totalPages);
     const userId =
       req.session?.user?.role === "STUDENT" ? currentUserId(req) : null;
+    if (
+      req.query.expectedUserId !== undefined &&
+      (!userId || req.query.expectedUserId !== String(userId))
+    ) {
+      throw new HttpError(
+        409,
+        "로그인 계정이 변경되었습니다. 페이지를 새로고침해 주세요.",
+      );
+    }
     const [rows, own] = await Promise.all([
       // 최근 수정일 기준 정렬 (수정 이력이 없으면 최초 작성일)
       col("enrollments")
@@ -147,6 +156,12 @@ router.put(
     const lectureId = idParam(req.params.lectureId, "강의");
     const userId = currentUserId(req);
     if (!userId) throw new HttpError(401, "다시 로그인해 주세요.");
+    if (req.body?.expectedUserId !== String(userId)) {
+      throw new HttpError(
+        409,
+        "로그인 계정이 변경되었습니다. 페이지를 새로고침해 주세요.",
+      );
+    }
     const score = req.body?.score;
     const content =
       typeof req.body?.content === "string" ? req.body.content.trim() : "";
