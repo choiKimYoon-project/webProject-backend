@@ -7,8 +7,12 @@
 //
 //  규칙 (교수님 답변 / 11.26 회의)
 //   - 이어보기는 "해당 강의에서 가장 최근에 본 동영상" 하나에만 적용한다.
-//   - 동영상을 열어 본 기록이 있으면 그 동영상은 시청 완료로 본다. (진도율에 반영)
-//   - 강의보기는 비로그인도 가능(권한 검사 X). 진도·이어보기는 로그인한 수강자만 저장된다. (관리자는 저장 안 함)
+//   - [최현준 수정] 시청 완료 = 끝까지 본 동영상 (진도율에 반영)
+//       ① 재생 위치가 끝(마지막 5초 이내)에 도달했고
+//       ② 실제로 재생된 누적 시간(watchedSec)이 영상 길이의 90% 이상일 때 (탐색바로 끝까지 건너뛰기 방지)
+//       한 번 완료된 동영상은 다시 처음부터 봐도 완료로 유지된다.
+//       (이전 규칙: 동영상을 열기만 해도 완료)
+//   - 강의보기·동영상 파일은 로그인 사용자만 (화면에서 로그인으로 이동, /media 는 Nginx 가 차단). 진도·이어보기는 수강자만 저장 (관리자는 저장 안 함)
 // =====================================================================
 const express = require('express');
 const { col, idParam, HttpError, ah } = require('../lib/db');
@@ -23,6 +27,8 @@ const END_MARGIN_SEC = 5;
 const MIN_RESUME_SEC = 3;
 /** 한 번에 인정하는 누적 시청 시간 상한 (조작 방지) */
 const MAX_DELTA_SEC = 60;
+/** 시청 완료로 인정하는 실제 재생 시간 비율 */
+const COMPLETE_WATCH_RATIO = 0.9;
 
 const byOrder = (a, b) => (a.order ?? 0) - (b.order ?? 0);
 
@@ -132,8 +138,9 @@ router.get(
 
 // ---------------------------------------------------------------------
 // 시청 위치 저장
-//   body: { positionSec: number, watchedDeltaSec?: number }
-//   동영상을 열면 바로 1회 호출 → 완료 처리 + 최근 시청 갱신
+//   body: { positionSec: number, watchedDeltaSec?: number, durationSec?: number }
+//   동영상을 열면 바로 1회 호출 → 최근 시청 갱신 (완료는 끝까지 봤을 때만)
+//   durationSec: 서버에 길이가 없을 때(변환 전 원본 재생)만 플레이어가 알려준 길이를 사용
 // ---------------------------------------------------------------------
 const saveProgress = ah(async (req, res) => {
   const videoId = idParam(req.params.videoId, '동영상');
@@ -149,10 +156,19 @@ const saveProgress = ah(async (req, res) => {
   const delta = Math.min(MAX_DELTA_SEC, Math.max(0, num(req.body?.watchedDeltaSec)));
   const now = new Date();
 
+  // 시청 완료 판정: 끝에 도달 + 실제 재생 시간 90% 이상 (한 번 완료되면 유지)
+  const clientDuration = num(req.body?.durationSec);
+  const durationSec = video.durationSec || (clientDuration > 0 && clientDuration < 24 * 3600 ? clientDuration : 0);
+  const before = await col('watch_progress').findOne({ userId, videoId }, { projection: { watchedSec: 1, completed: 1 } });
+  const watchedSec = (before?.watchedSec || 0) + delta;
+  const reachedEnd = durationSec > 0 && positionSec >= durationSec - END_MARGIN_SEC;
+  const watchedEnough = durationSec > 0 && watchedSec >= durationSec * COMPLETE_WATCH_RATIO;
+  const completed = !!before?.completed || (reachedEnd && watchedEnough);
+
   await col('watch_progress').updateOne(
     { userId, videoId },
     {
-      $set: { lectureId: video.lectureId, positionSec, completed: true, updatedAt: now },
+      $set: { lectureId: video.lectureId, positionSec, completed, updatedAt: now },
       $inc: { watchedSec: delta },
     },
     { upsert: true }
@@ -177,7 +193,7 @@ const saveProgress = ah(async (req, res) => {
     await upsertEnrollment();
   }
 
-  res.json({ ok: true, positionSec, completedCount });
+  res.json({ ok: true, positionSec, completed, completedCount });
 });
 
 router.put('/videos/:videoId/progress', requireLogin, saveProgress);

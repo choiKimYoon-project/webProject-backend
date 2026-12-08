@@ -50,7 +50,7 @@ router.get(`${base}/curriculum`, requireAdmin, ah(async (req, res) => {
   const sections = [...(lecture.sections || [])].sort((a,b) => a.order - b.order).map(section => {
     const inSection = item => String(item.sectionId) === String(section._id);
     const items = [
-      ...videos.filter(inSection).map(v => ({ type: 'video', _id: v._id, title: v.title, order: v.order, fileName: v.fileName, uploadStatus: v.uploadStatus, originalUrl: mediaUrl(v.originalKey), hlsUrl: v.uploadStatus === 'READY' ? mediaUrl(v.hlsKey) : null })),
+      ...videos.filter(inSection).map(v => ({ type: 'video', _id: v._id, title: v.title, order: v.order, fileName: v.fileName, sizeBytes: v.sizeBytes, uploadedAt: v.uploadedAt, updatedAt: v.updatedAt ?? null, uploadStatus: v.uploadStatus, originalUrl: mediaUrl(v.originalKey), hlsUrl: v.uploadStatus === 'READY' ? mediaUrl(v.hlsKey) : null })),
       ...documents.filter(inSection).map(d => ({ type: 'document', _id: d._id, title: d.title, order: d.order, fileName: d.fileName, sizeBytes: d.sizeBytes, uploadedAt: d.uploadedAt, updatedAt: d.updatedAt ?? null, downloadUrl: mediaUrl(d.originalKey) })),
     ].sort((a,b) => a.order - b.order || (a.type === b.type ? 0 : a.type === 'video' ? -1 : 1));
     return { _id: section._id, title: section.title, order: section.order, items };

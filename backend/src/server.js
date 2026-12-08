@@ -82,11 +82,24 @@ app.get("/api/auth/me", (req, res) => {
   res.json(req.session.user);
 });
 
+// [최현준] Nginx auth_request 전용: /media/videos, /media/documents 요청 시 로그인 여부만 확인
+//   204 → Nginx 가 파일 전달 / 401 → 차단 (썸네일·팝업 이미지는 검사하지 않음)
+app.get("/api/auth/media-check", (req, res) => {
+  res.status(req.session.user ? 204 : 401).end();
+});
+
 // ---------- [윤나경] 강의보기 · 이전 시청 기록 · Q&A · 파일 관리 · 팝업 ----------
 app.use("/api", require("./routes/viewer"));
 app.use("/api", require("./routes/qna"));
 app.use("/api", require("./routes/documents"));
 app.use("/api", require("./routes/popups"));
+// ---------- [최현준] 메인 화면 강의 목록 ----------
+app.use("/api", require("./routes/lectureList"));
+// ---------- [최현준] 동영상 업로드 (HLS 변환) ----------
+const videoRoutes = require("./routes/videos");
+app.use("/api", videoRoutes);
+// ---------- [최현준] 강의 전체 삭제 ----------
+app.use("/api", require("./routes/lectureDelete"));
 // ---------- [김성주] 강의 상세 ----------
 app.use("/api", require("./routes/lectures"));
 // [김성주] 관리자 강의 상세 및 챕터 관리
@@ -133,6 +146,8 @@ mongoose
   .then(() => {
     console.log("[backend] MongoDB connected");
     app.listen(PORT, () => console.log(`[backend] listening on :${PORT}`));
+    // 서버 재시작으로 중단된 동영상 변환 이어서 처리
+    videoRoutes.resumePendingConversions().catch((e) => console.error("[video] resume", e));
   })
   .catch((err) => {
     console.error("[backend] MongoDB connection failed:", err.message);
